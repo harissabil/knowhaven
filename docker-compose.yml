@@ -1,0 +1,110 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Public host name, e.g. a sslip.io name: Caddy then gets a Let's Encrypt certificate and
+      # redirects HTTP to HTTPS. Unset = plain HTTP on :80. Lives in the root .env, not the repo.
+      - SITE_ADDRESS=${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      mcp:
+        condition: service_started
+      web:
+        condition: service_started
+
+  # Postgres with pgvector on this server. Not published to the host: only the other services
+  # reach it, as db:5432. DB_OWNER_PASSWORD lives in the root .env, not the repo.
+  db:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=brain_owner
+      - POSTGRES_DB=brain
+      - POSTGRES_PASSWORD=${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in the root .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brain_owner -d brain"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["uvicorn", "brain.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/gcp-sa.json:/app/gcp-sa.json:ro
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  mcp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["brain-mcp", "--host", "0.0.0.0", "--port", "8001"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/gcp-sa.json:/app/gcp-sa.json:ro
+    expose:
+      - "8001"
+
+  # Polls Confluence/Jira for every connected tenant (Slack pushes events to the api instead).
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["brain-worker"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend/gcp-sa.json:/app/gcp-sa.json:ro
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      - API_URL=http://api:8000
+    expose:
+      - "3000"
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata:

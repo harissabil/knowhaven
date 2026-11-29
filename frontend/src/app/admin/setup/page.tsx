@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { copyText } from "@/lib/clipboard";
+import { useEffect, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { Building2, Check, Copy, FileText, FlaskConical, Lock, Plug, Send, Sparkles, UserCog, Users, X } from "lucide-react";
 import { Shell } from "@/components/Shell";
@@ -13,6 +14,7 @@ import { RoleTest } from "@/components/wizard/RoleTest";
 import { toast } from "@/components/ui/Toast";
 import { newWizard, useSession, useTenants, type WContainer, type Wizard } from "@/store/session";
 import { INDUSTRIES } from "@/mock/admin";
+import { apiFetch } from "@/lib/api";
 import { useL } from "@/lib/i18n";
 
 const STEPS: { id: string; en: string; icon: React.ReactNode }[] = [
@@ -38,8 +40,11 @@ export default function Setup() {
   const stored = useSession((s) => s.wizards[tid]);
   const patchWizard = useSession((s) => s.patchWizard);
   const tenant = useTenants().find((t) => t.id === tid);
-  const code = useSession((s) => s.customTenants.find((t) => t.id === tid)?.code) ?? "SRN-4821";
-  const w: Wizard = stored ?? newWizard(tid);
+  const [code, setCode] = useState("…");
+  useEffect(() => {
+    apiFetch<{ join_code: string }>("/api/admin/join-code").then((r) => setCode(r.join_code)).catch(() => setCode("—"));
+  }, [tid]);
+  const w: Wizard = stored ?? newWizard();
   const patch = (p: Partial<Wizard>) => patchWizard(tid, p);
   const [err, setErr] = useState("");
   const [roleDraft, setRoleDraft] = useState("");
@@ -52,11 +57,11 @@ export default function Setup() {
     go(n + 1);
   };
   const addContainers = (cs: WContainer[]) => {
-    const c = useSession.getState().wizards[tid] ?? newWizard(tid);
+    const c = useSession.getState().wizards[tid] ?? newWizard();
     patchWizard(tid, { containers: [...c.containers, ...cs.filter((x) => !c.containers.some((y) => y.name === x.name))] });
   };
   function addNames(names: string[]) {
-    const c = useSession.getState().wizards[tid] ?? newWizard(tid);
+    const c = useSession.getState().wizards[tid] ?? newWizard();
     const at = Date.now();
     patchWizard(tid, { docs: [...c.docs, ...names.map((name, i) => ({ name, status: "ingesting" as const, at: at + i * 250 }))] });
     addContainers(names.map((n) => ({ name: `Upload: ${n}`, source: "Upload", tier: "hidden", roles: [] })));
@@ -66,10 +71,37 @@ export default function Setup() {
   const company = tenant?.name ?? tid;
   const hue = hueOf(company || "x");
 
+  const isStepFilled = () => {
+    switch (w.step) {
+      case 0:
+        return Boolean(w.industry && (w.industry !== "other" || w.industryOther?.trim()));
+      case 1:
+        return w.roles.length > 0;
+      case 2:
+        return w.docs.length > 0;
+      case 3:
+        return Object.values(w.integ ?? {}).some(Boolean);
+      case 4:
+        return w.containers.length > 0 && w.containers.some((c) => c.tier !== "hidden" || c.roles.length > 0);
+      case 5:
+        return Boolean(w.approver?.trim() || w.topicOwner?.trim() || w.fallback?.trim() || (w.pii && w.pii.length > 0));
+      case 6:
+        return Boolean(w.tested);
+      case 7:
+        return (w.invitees && w.invitees.length > 0) || (w.invites && w.invites.length > 0);
+      default:
+        return true;
+    }
+  };
+
   const next = () => finish(w.step);
 
   return (
     <Shell title={l("Wizard setup perusahaan", "Company setup wizard")}>
+      <p role="note" className="text-sm p-3 mb-4 rounded-erp border border-warn/40 bg-warn/10 text-warn">
+        {l("Wizard ini panduan langkah demi langkah dan menyimpan draf di browser. Pengaturan yang berlaku diatur di halaman Admin (Container, Undangan, Topik, PII, Unggah).",
+          "This wizard is a guided walkthrough that keeps a draft in your browser. The settings that take effect live on the Admin pages (Containers, Invites, Topics, PII, Upload).")}
+      </p>
       {/* stepper */}
       <div className="card p-4 mb-6 overflow-x-auto">
         <ol className="flex items-start min-w-max mx-auto w-fit" aria-label={l("Langkah setup", "Setup steps")}>
@@ -127,7 +159,7 @@ export default function Setup() {
                     <span className="font-medium">{l("Kode perusahaan", "Company code")}</span>
                     <div className="mt-1.5 flex items-center gap-2">
                       <code className="input !w-auto text-lg tracking-widest">{code}</code>
-                      <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(code); } catch { /* blocked */ } toast(l("Kode disalin", "Code copied")); }}><Copy size={14} /> {l("Salin", "Copy")}</button>
+                      <button className="btn" onClick={async () => { toast((await copyText(code)) ? l("Kode disalin", "Code copied") : l("Gagal menyalin. Salin manual ya.", "Could not copy. Please copy it manually.")); }}><Copy size={14} /> {l("Salin", "Copy")}</button>
                     </div>
                     <p className="text-sm text-muted mt-1.5">{l("Anggota yang memakai kode ini berstatus Pending sampai Anda menyetujui.", "Members who use this code stay Pending until you approve them.")}</p>
                   </div>
@@ -144,7 +176,7 @@ export default function Setup() {
 
             {w.step === 1 && (
               <div className="flex flex-col gap-4">
-                <p className="text-sm text-muted">{l("Peran sistem (Owner, Admin, Auditor) tetap. Peran bisnis menentukan data yang boleh dilihat.", "System roles (Owner, Admin, Auditor) are fixed. Business roles decide what data can be seen.")}</p>
+                <p className="text-sm text-muted">{l("Peran sistem (Owner, Admin, Auditor) tetap. Peran bisnis menentukan data yang boleh dilihat.", "Business roles decide what data can be seen.")}</p>
                 <LayoutGroup>
                   <motion.div layout className="flex flex-wrap gap-2 min-h-[44px]">
                     <AnimatePresence>
@@ -174,11 +206,11 @@ export default function Setup() {
             {w.step === 5 && (
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="flex flex-col gap-4">
-                  <label className="flex flex-col gap-1.5 font-medium">{l("Approver (menyetujui akses dan draf aksi)", "Approver (approves access and action drafts)")}
+                  <label className="field">{l("Approver (menyetujui akses dan draf aksi)", "Approver (approves access and action drafts)")}
                     <input className="input font-normal" value={w.approver} onChange={(e) => patch({ approver: e.target.value })} placeholder={l("Nama atau email", "Name or email")} /></label>
-                  <label className="flex flex-col gap-1.5 font-medium">{l("Pemilik topik (rujukan saat Havi tidak tahu)", "Topic owner (who Havi points to when it doesn't know)")}
+                  <label className="field">{l("Pemilik topik (rujukan saat Havi tidak tahu)", "Topic owner (who Havi points to when it doesn't know)")}
                     <input className="input font-normal" value={w.topicOwner} onChange={(e) => patch({ topicOwner: e.target.value })} placeholder={l("mis. HR", "e.g. HR")} /></label>
-                  <label className="flex flex-col gap-1.5 font-medium">{l("Kontak cadangan umum", "General fallback contact")}
+                  <label className="field">{l("Kontak cadangan umum", "General fallback contact")}
                     <input className="input font-normal" value={w.fallback} onChange={(e) => patch({ fallback: e.target.value })} placeholder="helpdesk@company.com" /></label>
                 </div>
                 <div className="flex flex-col gap-4">
@@ -216,7 +248,7 @@ export default function Setup() {
               <button className="btn" disabled={w.step === 0} onClick={() => go(w.step - 1)}>{l("Kembali", "Back")}</button>
               {w.step < 8 && (
                 <>
-                  <button className="btn btn-primary btn-lg" onClick={next}>{l("Simpan dan lanjut", "Save and continue")}</button>
+                  <button className="btn btn-primary btn-lg" disabled={!isStepFilled()} onClick={next}>{l("Simpan dan lanjut", "Save and continue")}</button>
                   {!REQUIRED.includes(w.step) && <button className="btn" onClick={() => finish(w.step, true)}>{l("Lewati", "Skip")}</button>}
                 </>
               )}

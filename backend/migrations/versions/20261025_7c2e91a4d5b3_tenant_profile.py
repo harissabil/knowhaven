@@ -1,0 +1,25 @@
+"""tenant profile: company facts every member may know
+
+Revision ID: 7c2e91a4d5b3
+Revises: 4f8dd3247587
+Create Date: 2026-10-25 00:10:00.000000
+
+"""
+
+from collections.abc import Sequence
+
+from alembic import op
+
+# revision identifiers, used by Alembic.
+revision: str = "7c2e91a4d5b3"
+down_revision: str | Sequence[str] | None = "4f8dd3247587"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    op.execute("ALTER TABLE tenants ADD COLUMN IF NOT EXISTS profile TEXT")
+
+
+def downgrade() -> None:
+    op.drop_column("tenants", "profile")

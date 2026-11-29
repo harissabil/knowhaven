@@ -1,42 +1,42 @@
 @import "tailwindcss";
 
 /*
-  Cloudflare-inspired: warm white canvas, ink text, one loud orange accent, pill buttons,
+  Blue-inspired: crisp cool canvas, ink text, one vibrant blue accent, pill buttons,
   hairline-bordered sections, big confident type. Dark theme keeps the same structure.
 */
 :root {
-  --bg: #fffdfb;
+  --bg: #fbfdff;
   --surface: #ffffff;
-  --surface-2: #faf6f1;
-  --border: #ece7e0;
-  --border-strong: #d8d1c7;
+  --surface-2: #f1f6fa;
+  --border: #e0e7ec;
+  --border-strong: #c7d1d8;
   --fg: #1d1d1f;
-  --muted: #6b6560;
-  --brand: #ff4801;
+  --muted: #60656b;
+  --brand: #0066ff;
   --brand-fg: #ffffff;
-  --brand-soft: #ffdd99;
-  --brand-tint: #fff1e8;
-  --accent: #ff9910;
+  --brand-soft: #99ccff;
+  --brand-tint: #e8f2ff;
+  --accent: #0ea5e9;
   --ok: #1a7f4b;
   --warn: #a35f00;
   --bad: #c0301f;
   --radius: 12px;
   --ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  --dark-bg: #0f0e0d;
+  --dark-bg: #0d0e11;
 }
 [data-theme="dark"] {
-  --bg: #0f0e0d;
-  --surface: #171615;
-  --surface-2: #201e1c;
-  --border: #2d2a27;
-  --border-strong: #3d3935;
-  --fg: #f5f1ec;
-  --muted: #a39b93;
-  --brand: #ff6a2b;
-  --brand-fg: #1a0900;
-  --brand-soft: #5a3a12;
-  --brand-tint: #2a1a10;
-  --accent: #ffb13d;
+  --bg: #0d0e11;
+  --surface: #14161a;
+  --surface-2: #1b1e24;
+  --border: #262a33;
+  --border-strong: #343945;
+  --fg: #ecf1f5;
+  --muted: #939ba3;
+  --brand: #3b82f6;
+  --brand-fg: #000c1a;
+  --brand-soft: #12345a;
+  --brand-tint: #101c2a;
+  --accent: #38bdf8;
   --ok: #4ade80;
   --warn: #fbbf24;
   --bad: #ff7a6b;
@@ -130,6 +130,19 @@ code, kbd, pre { font-family: var(--font-geist-mono), ui-monospace, monospace; }
   padding: 0.5rem 0.75rem;
   width: 100%;
   transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+/* Form field: label above control. One look for every form. */
+.field { display: flex; flex-direction: column; gap: 0.875rem; font-size: 0.875rem; font-weight: 500; }
+.field > .input, .field > select, .field > input, .field > textarea { margin-top: 0.25rem; }
+
+/* Native selects: drop the browser arrow (it hugs the edge) and give the chevron room. */
+select.input {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a847d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  cursor: pointer;
 }
 .input::placeholder { color: var(--muted); }
 .input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
